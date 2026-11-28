@@ -23,7 +23,7 @@ export default {
     pageTitle: '라운드로빈 스케줄러의 원리',
     fig: 'Fig. 06',
     caption: '라운드로빈 스케줄러 · 워커 4개 · 타임 슬라이스',
-    title: '작업은 <em>번갈아</em> 돌아간다',
+    title: '<span style="white-space:nowrap">작업은</span> <em style="white-space:nowrap">번갈아</em> <span style="white-space:nowrap">돌아간다</span>',
     lede: '네 대의 워커가 순서 토큰을 주고받으며 대기열의 작업을 하나씩 처리합니다. 한 워커가 일하는 동안 나머지는 자기 차례를 기다립니다.',
     titleBlock: { title: '라운드로빈 스케줄러', dwg: 'SYS-RR-006' },
     alt: '라운드로빈 방식으로 작업을 나눠 맡는 워커 4대의 인터랙티브 모델',
