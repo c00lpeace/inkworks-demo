@@ -35,9 +35,9 @@ export default {
     { name: '배정', nick: '차례', list: '배정', short: '배정', key: '작업 건네기', color: HUES.blue,
       text: '순서 토큰이 이 워커에게 왔습니다. 대기열 맨 앞의 작업을 꺼내 워커에게 건넵니다. 라운드로빈에서는 도착한 순서대로, 한 번에 하나씩만 배정합니다.' },
     { name: '처리', nick: '실행', list: '처리', short: '처리', key: '타임 슬라이스', color: HUES.red,
-      text: '워커가 맡은 작업을 처리합니다. 정해진 시간 조각(타임 슬라이스) 안에서 일하는 것이 원칙이라, 한 작업이 워커를 독점하지 못합니다. 진행 표시가 차오르는 만큼 작업이 끝을 향해 갑니다.' },
-    { name: '완료', nick: '인계', list: '완료', short: '완료', key: '토큰 넘기기', color: HUES.ochre,
-      text: '작업이 끝났습니다. 결과는 완료 트레이로 보내고, 순서 토큰은 다음 워커에게 넘어갑니다. 이 인계가 끊기지 않고 이어지는 것이 라운드로빈의 리듬입니다.' },
+      text: '워커가 맡은 작업을 처리합니다. 정해진 시간 조각(타임 슬라이스) 안에서 일하는 것이 원칙이라, 한 작업이 워커를 독점하지 못합니다. 시간 안에 못 끝낸 작업은 중단되어 대기열 뒤로 돌아갑니다. 긴 작업 넣기 버튼을 누르면 그 장면을 볼 수 있습니다.' },
+    { name: '인계', nick: '넘기기', list: '인계', short: '인계', key: '토큰 넘기기', color: HUES.ochre,
+      text: '시간 조각이 끝났습니다. 작업을 마쳤으면 결과는 완료 트레이로 보내고, 아직 남은 작업은 대기열 뒤로 돌려보냅니다. 어느 쪽이든 순서 토큰은 다음 워커에게 넘어갑니다. 이 인계가 끊기지 않고 이어지는 것이 라운드로빈의 리듬입니다.' },
     { name: '대기', nick: '기다림', list: '대기', short: '대기', key: '차례 기다림', color: HUES.grey,
       text: '다른 워커들이 차례를 마칠 때까지 기다립니다. 네 워커가 번갈아 일하므로 한 워커는 전체 시간의 4분의 1만 일하고, 나머지는 대기합니다. 공평하지만 기다림이 생기는 구조입니다.' },
   ],
@@ -56,8 +56,18 @@ export default {
   speed: 20,
   gauge: { max: 120, minor: 10, major: 30, label: '처리량', unit: '건/분', tick: (v) => `${Math.round(v)}`,
     value: (s) => s.rate * 4, readout: (v) => `${Math.round(v)}` },
-  plot: { label: '작업 진행도', x: (phi) => phi / 360, y: (phi) => progressOf(phi) * 100,
+  plot: { label: '작업 진행도', x: (phi) => phi / 360,
+    y: (phi, s) => {
+      const base = progressOf(phi);
+      if (s && s.mech && s.mech.long && s.focus === 0) {
+        return (Math.floor(s.theta / 360) % 2 === 0 ? base * 0.5 : 0.5 + base * 0.5) * 100;
+      }
+      return base * 100;
+    },
     yUnit: '%', xTicks: ['0°', '워커 주기', '360°'], yMin: 100 },
+  actions: [
+    { label: '긴 작업 넣기', run(state) { state.mech.long = !state.mech.long; } },
+  ],
   chart: { label: '스케줄 차트', note: '네 워커의 처리 구간이 겹치지 않고 번갈아 이어지는 것을 보세요.', markers: [] },
   layers: [
     { key: 'queue', label: '작업 큐', on: true },
@@ -72,6 +82,15 @@ export default {
     const root = new THREE.Group();
     scene.add(root);
     const ease = (t) => { t = clamp01(t); return t * t * (3 - 2 * t); };
+    state.mech = state.mech || {};
+    if (state.mech.long === undefined) state.mech.long = false;
+    const longFirst = (i, cyc) => state.mech.long && i === 0 && cyc % 2 === 0;
+    const longSecond = (i, cyc) => state.mech.long && i === 0 && cyc % 2 === 1;
+    const progressAdj = (i, phi, cyc) => {
+      const base = progressOf(phi);
+      if (state.mech.long && i === 0) return cyc % 2 === 0 ? base * 0.5 : 0.5 + base * 0.5;
+      return base;
+    };
 
     /* ---------- 바닥 보드와 스케줄러 본체 ---------- */
     const board = part(new THREE.BoxGeometry(8.4, 0.1, 2.4), M.dark, { outline: false });
@@ -153,30 +172,36 @@ export default {
         const g = stations[i], phi = s.phi[i], ph = phaseOf(phi);
         g.lamp.material = lampMats[ph];
         const seq = cyc * 4 + i;
-        g.task.children[0].material = taskMats[mod(seq, 4)];
+        g.task.children[0].material = (state.mech.long && i === 0) ? taskMats[2] : taskMats[mod(seq, 4)];
         if (phi < 30) {
           const t = ease(phi / 30);
+          const fromY = longSecond(i, cyc) ? SLOT_Y[0] : SLOT_Y[3];
           g.task.visible = true;
-          g.task.position.set(lerp(QUEUE_X, WX[i], t), lerp(SLOT_Y[3], CRADLE_Y, t) + Math.sin(t * Math.PI) * 0.35, 0);
+          g.task.position.set(lerp(QUEUE_X, WX[i], t), lerp(fromY, CRADLE_Y, t) + Math.sin(t * Math.PI) * 0.35, 0);
         } else if (phi < 80) {
           g.task.visible = true;
           g.task.position.set(WX[i], CRADLE_Y, 0);
         } else if (phi < 90) {
           const t = ease((phi - 80) / 10);
+          const preempt = longFirst(i, cyc);
+          const toX = preempt ? QUEUE_X : TRAY_X, toY = preempt ? SLOT_Y[0] : 0.95;
           g.task.visible = true;
-          g.task.position.set(lerp(WX[i], TRAY_X, t), lerp(CRADLE_Y, 0.95, t) + Math.sin(t * Math.PI) * 0.3, 0);
+          g.task.position.set(lerp(WX[i], toX, t), lerp(CRADLE_Y, toY, t) + Math.sin(t * Math.PI) * 0.3, 0);
         } else {
           g.task.visible = false;
           g.task.position.set(WX[i], CRADLE_Y, 0);
         }
         taskPos[i].copy(g.task.position);
-        const pr = progressOf(phi);
+        const pr = progressAdj(i, phi, cyc);
         g.fill.visible = phi >= 30 && phi < 90;
         g.fill.position.set(WX[i] - 0.23, CRADLE_Y - 0.02, 0);
         g.fill.scale.set(Math.max(pr, 0.02), 1, 1);
       }
 
-      /* 큐: 평소 3개 + 이동 중 1개, 완료 구간에 아래에서 보충 */
+      /* 큐: 평소 3개 + 이동 중 1개, 인계 구간에 아래에서 보충.
+         긴 작업이 중단되는 구간에는 중단된 작업이 그 자리를 차지한다 */
+      qBlocks[0].children[0].material = state.mech.long ? taskMats[2] : taskMats[0];
+      const preemptNow = state.mech.long && turn === 0 && cyc % 2 === 0;
       for (let k = 0; k < 5; k++) {
         const b = qBlocks[k];
         if (w < 80) {
@@ -184,16 +209,24 @@ export default {
           else b.visible = false;
         } else {
           const t = ease((w - 80) / 10);
-          if (k === 0) { b.visible = true; b.position.set(lerp(QUEUE_X - 0.85, QUEUE_X, t), SLOT_Y[0], 0); }
+          if (k === 0) {
+            if (preemptNow) b.visible = false;
+            else { b.visible = true; b.position.set(lerp(QUEUE_X - 0.85, QUEUE_X, t), SLOT_Y[0], 0); }
+          }
           else if (k < 4) { b.visible = true; b.position.set(QUEUE_X, lerp(SLOT_Y[k - 1], SLOT_Y[k], t), 0); }
           else b.visible = false;
         }
       }
 
-      /* 토큰: 현재 워커 위에, 완료 구간에 다음 워커로 이동 */
-      let tx = WX[turn];
-      if (w >= 80) tx = lerp(WX[turn], WX[(turn + 1) % 4], ease((w - 80) / 10));
-      token.position.x = tx;
+      /* 토큰: 현재 워커 위에, 인계 구간에 다음 워커로 이동.
+         마지막 워커에서 첫 워커로는 뒤쪽으로 돌아서 이동 */
+      let tx = WX[turn], tz = 0, ty = 1.85;
+      if (w >= 80) {
+        const t = ease((w - 80) / 10);
+        tx = lerp(WX[turn], WX[(turn + 1) % 4], t);
+        if (turn === 3) { tz = -Math.sin(t * Math.PI) * 1.0; ty = 1.85 + Math.sin(t * Math.PI) * 0.45; }
+      }
+      token.position.set(tx, ty, tz);
     }
 
     return {
@@ -221,8 +254,19 @@ export default {
       readouts: [
         { label: '현재 턴', value: ({ s }) => `워커 ${Math.floor(mod(s.theta, 360) / 90) + 1}` },
         { label: '대기열', value: ({ s }) => (mod(s.theta, 90) < 80 ? '작업 3개' : '작업 4개 (보충됨)') },
-        { label: '선택 워커 상태', value: ({ phi }) => ['배정 중', '처리 중', '완료, 인계 중', '대기 중'][phaseOf(phi)] },
-        { label: '작업 진행도', value: ({ phi }) => `${Math.round(progressOf(phi) * 100)}%` },
+        { label: '선택 워커 상태', value: ({ phi, i, s }) => {
+          if (phaseOf(phi) === 2 && s.mech && s.mech.long && i === 0 && Math.floor(s.theta / 360) % 2 === 0) {
+            return { text: '중단, 재대기 중', cls: 'hot' };
+          }
+          return ['배정 중', '처리 중', '인계 중', '대기 중'][phaseOf(phi)];
+        } },
+        { label: '작업 진행도', value: ({ phi, i, s }) => {
+          const cyc = Math.floor(s.theta / 360);
+          const base = progressOf(phi);
+          const adj = s.mech && s.mech.long && i === 0 ? (cyc % 2 === 0 ? base * 0.5 : 0.5 + base * 0.5) : base;
+          return `${Math.round(adj * 100)}%`;
+        } },
+        { label: '긴 작업', value: ({ s }) => (s.mech && s.mech.long ? { text: '켜짐 (워커 1 담당)', cls: 'hot' } : '꺼짐') },
       ],
     };
   },
