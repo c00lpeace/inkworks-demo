@@ -15,3 +15,4 @@ opened in a phone/desktop browser.
 - Quadruped robot dog, trot gait (Korean, by Claude Opus 5.5, same spec): `./?m=robotdog-claude`
 
 three.js is vendored under its own MIT licence (`vendor/three/LICENSE`).
+- Wankel rotary engine (Korean, by Claude Opus 5.5 high): `./?m=wankel`
