@@ -11,5 +11,7 @@ opened in a phone/desktop browser.
 - Slider-crank starter: `./?m=starter`
 - Pin tumbler lock (Korean, custom-made with the skill): `./?m=lock`
 - Pin tumbler lock (figure): `./?m=lock&layout=figure`
+- Quadruped robot dog, trot gait (Korean, by Muse): `./?m=robotdog`
+- Quadruped robot dog, trot gait (Korean, by Claude Opus 5.5, same spec): `./?m=robotdog-claude`
 
 three.js is vendored under its own MIT licence (`vendor/three/LICENSE`).
