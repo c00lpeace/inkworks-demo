@@ -1,0 +1,13 @@
+# Inkworks demo (test deployment)
+
+Interactive 3D "how it works" pages from the Inkworks agent skill
+(https://github.com/Moh4696/inkworks-skill, MIT License, (c) 2026 exploraX).
+This repo is a test deployment for GitHub Pages so the examples can be
+opened in a phone/desktop browser.
+
+- Engine (sheet): `./?m=engine`
+- Engine (figure): `./?m=engine&layout=figure`
+- Bike pump: `./?m=pump&layout=sheet`
+- Slider-crank starter: `./?m=starter`
+
+three.js is vendored under its own MIT licence (`vendor/three/LICENSE`).
