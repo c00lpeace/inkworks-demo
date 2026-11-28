@@ -9,5 +9,7 @@ opened in a phone/desktop browser.
 - Engine (figure): `./?m=engine&layout=figure`
 - Bike pump: `./?m=pump&layout=sheet`
 - Slider-crank starter: `./?m=starter`
+- Pin tumbler lock (Korean, custom-made with the skill): `./?m=lock`
+- Pin tumbler lock (figure): `./?m=lock&layout=figure`
 
 three.js is vendored under its own MIT licence (`vendor/three/LICENSE`).
