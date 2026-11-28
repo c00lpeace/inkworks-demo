@@ -19,6 +19,16 @@
    방 i의 부피가 phi = 0과 540에서 최소, 270과 810에서 최대가 된다.
 
    모든 자세는 theta만의 함수다. 입자 흐름만 theta가 움직인 양을 따른다.
+
+   모션 연출 (전부 theta 또는 각 방의 phi에서 계산):
+     - 흡기 흐름: 흡기 관 밖에서 포트를 지나 방 안까지 이어지는 입자 띠. 방켈은 늘 어느
+       방이든 흡입 중이므로 끊기지 않고, 흡입 방이 빨리 넓어질수록 빨라진다.
+     - 배기 흐름: 방 안에서 포트·관을 지나 관 끝에서 부채꼴로 뿜어지는 입자 띠.
+       배기 포트가 열리는 순간 뜨거운 색으로 확 뿜고, 점점 회색으로 식는다.
+     - 폭발: 플러그 불꽃 + 폭발 방 한가운데의 큰 섬광 + 플러그에서 퍼지는 화염 앞면
+       (정점 색) + 흰빛에 가까운 노랑에서 빨강, 잉걸 색으로 식는 가스.
+     - 로터 표시점: 로터 꼭짓점 하나의 초록 점과 풀리의 빨간 점. 빨간 점이 세 바퀴 돌
+       때 초록 점은 한 바퀴 돈다.
    ========================================================================= */
 import { HUES, D2R, mod, clamp01, smooth } from '../kit.js';
 
@@ -40,6 +50,10 @@ const PLUG_AT = 270;            // 점화 플러그 (아래 허리)
 const RING_R = 3 * E;           // 로터 안쪽 기어 피치 반지름 (3e)
 const STAT_R = 2 * E;           // 고정 기어 피치 반지름 (2e) -> 3:2, 로터는 출력축의 1/3로 돈다
 const TOOTH = 0.06;
+const ROTOR_DOT = '#13a35a';    // 로터 꼭짓점 표시점 (단계 색과 겹치지 않는 초록)
+const SHAFT_DOT = '#e5482f';    // 출력축 풀리 표시점
+const FLOW_IN = 0.0028;         // 흡기 입자: 출력축 1도당 경로 비율 (흐름 세기 1일 때)
+const FLOW_EX = 0.0034;         // 배기 입자
 
 // ---------- 닫힌 형태의 기하 ----------
 const housingXY = (tDeg) => {
@@ -104,6 +118,10 @@ const covers = (alpha, phi) => mod(alpha - (phi + TH0) / 3, 360) < 120;
 const chamberOf = (i) => (3 - i) % 3;
 const sparkK = (phi) => (phi >= SPARK_AT - 2 && phi < SPARK_AT + 30 ? clamp01(1 - Math.abs(phi - (SPARK_AT + 8)) / 22) : 0);
 const phaseIdx = (phi) => Math.min(3, Math.floor(mod(phi, CYCLE) / 270));
+// 폭발 방 한가운데의 섬광: 점화 직후 확 커졌다가 빠르게 잦아든다
+const burstK = (phi) => smooth(SPARK_AT - 2, SPARK_AT + 7, phi) * (1 - smooth(SPARK_AT + 10, SPARK_AT + 70, phi));
+// 화염 앞면이 플러그에서 퍼져 나간 거리 (방 끝까지 약 40도 만에 다 탄다)
+const flameFront = (phi) => 0.1 + 3.6 * clamp01((phi - SPARK_AT) / 40);
 
 const C = { in: HUES.blue, co: HUES.ochre, pw: HUES.red, ex: HUES.grey };
 const PHASE_COLORS = [C.in, C.co, C.pw, C.ex];
@@ -116,7 +134,8 @@ export default {
     pageTitle: '방켈 로터리 엔진의 원리',
     fig: 'Fig. 05',
     caption: '단기통 방켈 로터리 엔진 · 단면도 · 방 3개',
-    title: '<em>삼각형 로터</em>가 피스톤 없이 엔진을 돌리는 법',
+    // 어절마다 줄바꿈 금지로 묶어 '엔/진'처럼 단어 중간에서 끊기지 않게 한다
+    title: '<span style="white-space:nowrap"><em>삼각형 로터</em>로</span> <span style="white-space:nowrap">도는</span> <span style="white-space:nowrap">엔진</span>',
     lede: '누에고치 모양 하우징 안에서 둥근 삼각형 로터가 돌면, 로터와 벽 사이에 생긴 방 세 개가 번갈아 넓어졌다 좁아집니다. 로터가 한 바퀴 도는 동안 출력축은 세 바퀴 돌고, 폭발은 세 번 일어납니다.',
     titleBlock: { title: '방켈 로터리 엔진', dwg: 'WNK-1R-005', scale: '축척 없음' },
     alt: '단기통 방켈 로터리 엔진의 인터랙티브 3D 단면도',
@@ -138,15 +157,15 @@ export default {
   instances: { count: 3, label: '방', short: '방', offset: OFFSET },
   driver: {
     inputLabel: '출력축 회전 속도',
-    inputHint: '출력축이 1분에 몇 바퀴 도는지 정합니다. 로터는 언제나 그 3분의 1 빠르기로 돕니다.',
+    inputHint: '출력축이 1분에 몇 바퀴 도는지 정합니다. 로터는 언제나 그 3분의 1 빠르기로 돕니다. 풀리의 빨간 점이 세 바퀴 돌 때 로터의 초록 점은 한 바퀴 돕니다.',
     input: 0.12,
     target: rpmOf,
     inputFormat: (x) => `${Math.round(rpmOf(x) / 10) * 10}회/분`,
     inertia: 1.4,
     degPerSec: (rpm) => (rpm / 60) * 360,
   },
-  speeds: [300, 100, 20],
-  speed: 100,
+  speeds: [100, 20, 5],
+  speed: 20,                      // 열자마자 회전이 보이도록 기본 1/20
   gauge: { max: 10000, red: 9000, minor: 250, major: 1000, tick: (v) => v / 1000, label: '출력축 ×1000 회/분', unit: '회/분',
     value: (s) => s.rate, readout: (v) => Math.round(v / 10) * 10 },
   plot: { label: '선택한 방의 부피 변화', x: (phi) => phi / CYCLE, y: (phi) => vol(phi), yUnit: '부피',
@@ -162,16 +181,18 @@ export default {
     { key: 'gears', label: '기어', on: true },
   ],
   view: { target: [0, 0.1, 0.2], dir: [2.4, 1.8, 9.0], radius: 3.5, radiusFigure: 3.4, radiusCompact: 4.3, minDist: 6, maxDist: 30,
-    box: [[-2.8, -3.0, -0.6], [2.8, 3.2, 1.6]] },
+    box: [[-2.8, -3.0, -0.6], [2.8, 3.4, 1.6]] },   // 위쪽은 관 끝에서 뿜어지는 배기까지
   compactCallouts: [1, 2, 3, 5, 6, 7],
 
   build(kit, { state }) {
-    const { THREE, part, ghost, ghostRings, M, markLine, flash, stream, scene } = kit;
+    const { THREE, part, ghost, ghostRings, M, markLine, flash, stream, scene, toon } = kit;
     const root = new THREE.Group();
     scene.add(root);
     const zCyl = (r, len, seg = 40) => new THREE.CylinderGeometry(r, r, len, seg).rotateX(Math.PI / 2);
     const C_IN = new THREE.Color(C.in), C_CO = new THREE.Color(C.co), C_PW = new THREE.Color(C.pw), C_EX = new THREE.Color(C.ex);
     const C_HOT = new THREE.Color('#ffc93a'), C_EMBER = new THREE.Color('#a3341f');
+    const C_FLASH = new THREE.Color('#fff6cf');           // 점화 순간의 흰빛 노랑
+    const C_IN2 = new THREE.Color('#7fb3f2');             // 흡기 띠의 옅은 결
 
     /* ---------- 하우징 (고스트: 옅은 면 + 점선 숨은선) ---------- */
     const casing = new THREE.Group();
@@ -243,6 +264,10 @@ export default {
     pulleyMark.rotation.z = -Math.PI / 2;    // 편심 방향(로컬 +X)을 가리킨다
     pulleyMark.position.z = 1.33;
     shaft.add(pulleyMark);
+    // 풀리 표시점: 출력축 한 바퀴가 또렷이 보이도록 눈금 끝에 빨간 구슬
+    const shaftDot = part(new THREE.SphereGeometry(0.075, 18, 12), toon(SHAFT_DOT), { edges: false });
+    shaftDot.position.set(0.47, 0, 1.36);
+    shaft.add(shaftDot);
 
     /* ---------- 기어: 고정 기어(2e)와 로터 안쪽 기어(3e) ---------- */
     const gears = new THREE.Group();
@@ -308,6 +333,15 @@ export default {
     rotorMark.rotation.z = -Math.PI / 2;
     rotorMark.position.z = ROTOR_W / 2 + 0.005;
     rotor.add(rotorMark);
+    // 로터 표시점: 꼭짓점 0 근처 앞면의 초록 구슬 + 꼭짓점까지 이어진 초록 띠.
+    // 풀리의 빨간 점과 견주면 로터가 출력축의 3분의 1 속도로 도는 것이 눈에 들어온다.
+    const rotorDotMat = toon(ROTOR_DOT);
+    const rotorDot = part(new THREE.SphereGeometry(0.15, 24, 16), rotorDotMat, { edges: false });
+    rotorDot.position.set(R - 0.42, 0, ROTOR_W / 2 + 0.06);
+    rotor.add(rotorDot);
+    const rotorStripe = part(new THREE.BoxGeometry(0.22, 0.07, 0.02), rotorDotMat, { edges: false, outline: false });
+    rotorStripe.position.set(R - 0.27, 0, ROTOR_W / 2 + 0.012);   // 꼭짓점 씰 바로 앞에서 멈춘다
+    rotor.add(rotorStripe);
 
     /* ---------- 방 3개의 가스 (앞뒤 두 면, 매 프레임 모양 갱신) ---------- */
     const gas = new THREE.Group();
@@ -317,6 +351,8 @@ export default {
       const geo = new THREE.BufferGeometry();
       const pos = new Float32Array(2 * 2 * (N + 1) * 3);
       geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+      const col = new Float32Array(pos.length);         // 정점 색: 폭발 때 화염 앞면을 그린다
+      geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
       const idx = [];
       for (let L = 0; L < 2; L++) {
         const b = L * 2 * (N + 1);
@@ -326,13 +362,29 @@ export default {
         }
       }
       geo.setIndex(idx);
-      const mat = new THREE.MeshBasicMaterial({ color: C_IN.clone(), transparent: true, opacity: 0.3, depthWrite: false, side: THREE.DoubleSide });
+      const mat = new THREE.MeshBasicMaterial({ color: 0xffffff, vertexColors: true, transparent: true, opacity: 0.3, depthWrite: false, side: THREE.DoubleSide });
       const mesh = new THREE.Mesh(geo, mat);
       mesh.frustumCulled = false;
       mesh.renderOrder = 2;
       gas.add(mesh);
-      return { geo, pos, mat, mesh, H: new Float64Array(2 * (N + 1)), F: new Float64Array(2 * (N + 1)), mid: new THREE.Vector3() };
+      return { geo, pos, col, mat, mesh, base: new THREE.Color(), H: new Float64Array(2 * (N + 1)), F: new Float64Array(2 * (N + 1)), mid: new THREE.Vector3() };
     });
+    // 방의 정점 색. 점화 직후에는 플러그에서 거리 d까지 탄 부분만 뜨거운 색, 나머지는 눌린 혼합기 색.
+    const tmpC = new THREE.Color();
+    function paintGas(c, phi) {
+      const burning = phi >= SPARK_AT - 2 && phi < SPARK_AT + 45;
+      const front = flameFront(phi);
+      for (let v = 0; v < c.col.length / 3; v++) {
+        let src = c.base;
+        if (burning) {
+          const d = Math.hypot(c.pos[3 * v] - px, c.pos[3 * v + 1] - py);
+          const h = 1 - smooth(front - 0.45, front, d);   // 1 = 이미 탐
+          src = tmpC.copy(C_CO).lerp(c.base, h);
+        }
+        c.col[3 * v] = src.r; c.col[3 * v + 1] = src.g; c.col[3 * v + 2] = src.b;
+      }
+      c.geo.attributes.color.needsUpdate = true;
+    }
     function writeGas(c) {
       for (let L = 0; L < 2; L++) {
         const b = L * 2 * (N + 1), z = L ? -ZF : ZF;
@@ -349,24 +401,46 @@ export default {
       if (phi < 270) { col.copy(C_IN); return 0.14 + 0.3 * (phi / 270); }
       if (phi < 540) { const k = (phi - 270) / 270; col.copy(C_IN).lerp(C_CO, k); return 0.44 + 0.3 * k; }
       if (phi < 810) {
-        const k = (phi - 540) / 270;
-        if (k < 0.1) col.copy(C_CO).lerp(C_HOT, k / 0.1);
-        else if (k < 0.4) col.copy(C_HOT).lerp(C_PW, (k - 0.1) / 0.3);
-        else col.copy(C_PW).lerp(C_EMBER, (k - 0.4) / 0.6);
-        return 0.9 - 0.3 * k;
+        // 점화 순간 흰빛 노랑으로 번쩍 -> 노랑 -> 빨강 -> 잉걸 색으로 식는다
+        const d = phi - 540, k = d / 270;
+        if (d < 8) col.copy(C_CO).lerp(C_FLASH, d / 8);
+        else if (d < 40) col.copy(C_FLASH).lerp(C_HOT, (d - 8) / 32);
+        else if (d < 110) col.copy(C_HOT).lerp(C_PW, (d - 40) / 70);
+        else col.copy(C_PW).lerp(C_EMBER, (d - 110) / 160);
+        return Math.min(1, 0.92 + 0.08 * (1 - smooth(8, 40, d))) - 0.3 * k;
       }
       const k = (phi - 810) / 270;
       col.copy(C_EMBER).lerp(C_EX, Math.min(1, k * 2.5));
       return 0.6 - 0.42 * k;
     }
 
-    // 흡기·배기 흐름 입자
-    const inStream = stream([
-      new THREE.Vector3(-1.95, 3.0, 0), new THREE.Vector3(-1.62, 2.5, 0), new THREE.Vector3(-1.38, 2.0, 0),
-      new THREE.Vector3(ix, iy, 0), new THREE.Vector3(ix * 0.9, iy * 0.9, 0.1)], C_IN, { parent: gas, count: 26 });
-    const exStream = stream([
-      new THREE.Vector3(ex * 0.9, ey * 0.9, 0.1), new THREE.Vector3(ex, ey, 0), new THREE.Vector3(1.38, 2.0, 0),
-      new THREE.Vector3(1.62, 2.5, 0), new THREE.Vector3(1.95, 3.0, 0)], C_EX, { parent: gas, count: 26 });
+    /* ---------- 흡기·배기 흐름: 입자 띠 (kit stream 여러 줄) ----------
+       pts = [x, y, w]: w는 그 자리에서 줄 사이가 벌어지는 정도. 관 안에서는 좁고,
+       방 안이나 관 끝 밖에서는 넓게 벌어져 퍼지는 흐름이 된다. */
+    function flowBand(pts, colors, { lanes = 3, gap = 0.075, count = 22, size = 8, z = [0.16, 0.08, 0.2] } = {}) {
+      return Array.from({ length: lanes }, (_, l) => {
+        const o = (l - (lanes - 1) / 2) * gap;
+        const path = pts.map(([x, y, w], i) => {
+          const [ax, ay] = pts[Math.max(0, i - 1)], [bx, by] = pts[Math.min(pts.length - 1, i + 1)];
+          const tl = Math.hypot(bx - ax, by - ay) || 1;
+          return new THREE.Vector3(x - ((by - ay) / tl) * o * w, y + ((bx - ax) / tl) * o * w, z[l % z.length]);
+        });
+        return stream(path, colors[l % colors.length], { parent: gas, count, size });
+      });
+    }
+    // 흡기: 관 바깥 입구 -> 관 -> 포트 -> 방 안으로 퍼진다
+    const inBand = flowBand([
+      [-2.1, 3.24, 1.6], [-1.95, 3.0, 1], [-1.62, 2.5, 1], [-1.38, 2.0, 1], [ix, iy, 1.3],
+      [ix * 0.86 + 0.05, iy * 0.84, 2.6], [ix * 0.74 + 0.12, iy * 0.7, 3.4]], [C_IN, C_IN2, C_IN], { count: 24 });
+    // 배기: 방 안 -> 포트 -> 관 -> 관 끝에서 부채꼴로 뿜어진다
+    const exBand = flowBand([
+      [ex * 0.74 - 0.12, ey * 0.7, 3.0], [ex * 0.86 - 0.05, ey * 0.84, 2.2], [ex, ey, 1.2], [1.38, 2.0, 1],
+      [1.62, 2.5, 1], [1.95, 3.0, 1.2], [2.1, 3.24, 3.0], [2.22, 3.4, 5.0]], [C_EX], { count: 26, size: 9 });
+    const exCol = new THREE.Color();
+
+    // 폭발 방 한가운데의 큰 섬광 (가스 레이어와 함께 켜고 끈다)
+    const burst = flash();
+    gas.add(burst);
 
     // 선택한 방 테두리
     const focusPos = new Float32Array(2 * (N + 1) * 3);
@@ -395,22 +469,35 @@ export default {
         c.mid.set((c.H[N] + c.F[N]) / 2, (c.H[N + 1] + c.F[N + 1]) / 2, HW);
       });
 
-      let sk = 0, inRate = 0, exRate = 0;
+      let sk = 0, inRate = 0, exRate = 0, exHeat = 0, bk = 0, bc = null;
       for (let i = 0; i < 3; i++) {
         const phi = s.phi[i], c = chambers[chamberOf(i)];
-        c.mat.opacity = gasLook(phi, c.mat.color);
+        c.mat.opacity = gasLook(phi, c.base);
+        paintGas(c, phi);
         sk = Math.max(sk, sparkK(phi));
+        const b = burstK(phi);
+        if (b > bk) { bk = b; bc = c; }
         // 흡기: 포트와 이어진 방이 넓어지는 만큼 빨려 들어온다
-        if (covers(IN_PORT, phi) && phi < 540) inRate = Math.max(0, dVol(phi)) / DV_MAX;
+        if (covers(IN_PORT, phi) && phi < 540) inRate = Math.max(inRate, Math.max(0, dVol(phi)) / DV_MAX);
         // 배기: 포트가 열린 직후 압력으로 확 빠지고, 그 뒤엔 좁아지는 만큼 밀려 나간다
-        if (covers(EX_PORT, phi) && phi > 700) exRate = Math.max(0.7 * (1 - smooth(765, 830, phi)), Math.max(0, -dVol(phi)) / DV_MAX);
+        if (covers(EX_PORT, phi) && phi > 700) {
+          exRate = Math.max(exRate, 1.0 * (1 - smooth(765, 830, phi)), Math.max(0, -dVol(phi)) / DV_MAX);
+          exHeat = Math.max(exHeat, 1 - smooth(770, 900, phi));   // 갓 빠져나온 가스는 뜨겁다
+        }
       }
-      spark.scale.setScalar(Math.max(0.001, sk) * 1.25);
-      spark.material.opacity = clamp01(sk * 1.4);
-      inStream.advance(step * inRate * 0.007);
-      exStream.advance(step * exRate * 0.007);
-      inStream.mat.opacity = clamp01(inRate * 4) * 0.9;
-      exStream.mat.opacity = clamp01(exRate * 4) * 0.9;
+      // 플러그 불꽃
+      spark.scale.setScalar(Math.max(0.001, sk) * 1.7);
+      spark.material.opacity = clamp01(sk * 1.6);
+      // 폭발 방 전체가 번쩍: 방 한가운데의 큰 섬광
+      if (bc) burst.position.set(bc.mid.x, bc.mid.y, HW + 0.12);
+      burst.scale.setScalar(0.001 + bk * 2.1);
+      burst.material.opacity = clamp01(bk * 1.2);
+      // 흐름: 방켈은 늘 어느 방이든 흡입 중이라 흡기는 끊기지 않는다 (세기만 오르내린다)
+      const inFlow = 0.3 + 0.7 * Math.min(1, inRate);
+      const exFlow = 0.18 + 0.82 * Math.min(1, exRate);
+      inBand.forEach((st) => { st.advance(step * inFlow * FLOW_IN); st.mat.opacity = 0.55 + 0.4 * inFlow; });
+      exCol.copy(C_EX).lerp(C_EMBER, exHeat);
+      exBand.forEach((st) => { st.advance(step * exFlow * FLOW_EX); st.mat.opacity = 0.35 + 0.6 * exFlow; st.mat.color.copy(exCol); });
 
       const fc = chambers[chamberOf(s.focus)];
       for (let j = 0; j <= N; j++) {
